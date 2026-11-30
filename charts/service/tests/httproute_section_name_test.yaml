@@ -1,0 +1,36 @@
+suite: HTTPRoute listener sectionName
+templates:
+  - httproute.yaml
+tests:
+  - it: attaches to every listener by default
+    set:
+      gateway: {enabled: true, gatewayName: gw, hosts: [{host: a.test, paths: [{path: /}]}]}
+    asserts:
+      - equal: {path: 'spec.parentRefs[0].name', value: gw}
+      - notExists: {path: 'spec.parentRefs[0].sectionName'}
+
+  - it: pins the route to one listener with gateway.sectionName
+    set:
+      gateway: {enabled: true, gatewayName: gw, sectionName: https, hosts: [{host: a.test, paths: [{path: /}]}]}
+    asserts:
+      - equal: {path: 'spec.parentRefs[0].sectionName', value: https}
+
+  - it: honours sectionName on custom gateway.parentRefs entries
+    set:
+      gateway:
+        enabled: true
+        parentRefs: [{name: gw2, namespace: gi, sectionName: https}]
+        hosts: [{host: a.test, paths: [{path: /}]}]
+    asserts:
+      - equal: {path: 'spec.parentRefs[0].name', value: gw2}
+      - equal: {path: 'spec.parentRefs[0].sectionName', value: https}
+
+  - it: pins ingress.type=gateway routes with ingress.gateway.sectionName
+    set:
+      ingress:
+        enabled: true
+        type: gateway
+        gateway: {gatewayName: gw, sectionName: https}
+        hosts: [{host: a.test, paths: [{path: /}]}]
+    asserts:
+      - equal: {path: 'spec.parentRefs[0].sectionName', value: https}
