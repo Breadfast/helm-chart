@@ -151,11 +151,17 @@ spec:
     {{- if .namespace }}
     namespace: {{ .namespace }}
     {{- end }}
+    {{- if .sectionName }}
+    sectionName: {{ .sectionName }}
+    {{- end }}
   {{- end }}
   {{- else if eq $parentRefs "gatewaySimple" }}
   - name: {{ $.Values.gateway.gatewayName | required "gateway.gatewayName is required when gateway.enabled is true" }}
     {{- if $.Values.gateway.gatewayNamespace }}
     namespace: {{ $.Values.gateway.gatewayNamespace }}
+    {{- end }}
+    {{- if $.Values.gateway.sectionName }}
+    sectionName: {{ $.Values.gateway.sectionName }}
     {{- end }}
   {{- else if eq $parentRefs "ingressParentRefs" }}
   {{- range $.Values.ingress.gateway.parentRefs }}
@@ -163,11 +169,17 @@ spec:
     {{- if .namespace }}
     namespace: {{ .namespace }}
     {{- end }}
+    {{- if .sectionName }}
+    sectionName: {{ .sectionName }}
+    {{- end }}
   {{- end }}
   {{- else }}
   - name: {{ $.Values.ingress.gateway.gatewayName | required "ingress.gateway.gatewayName is required when type is gateway" }}
     {{- if $.Values.ingress.gateway.gatewayNamespace }}
     namespace: {{ $.Values.ingress.gateway.gatewayNamespace }}
+    {{- end }}
+    {{- if $.Values.ingress.gateway.sectionName }}
+    sectionName: {{ $.Values.ingress.gateway.sectionName }}
     {{- end }}
   {{- end }}
   hostnames:

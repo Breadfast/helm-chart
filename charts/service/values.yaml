@@ -136,7 +136,13 @@ gateway:
   gatewayName: ""
   # -- Gateway namespace for parentRefs (e.g. gateway-infra)
   gatewayNamespace: gateway-infra
-  # -- Custom parentRefs (optional; if set, gatewayName and gatewayNamespace are ignored)
+  # -- Gateway listener name to attach the HTTPRoute to (e.g. https). Empty attaches to every
+  #    listener on the Gateway. Use `https` on a host that has a gateway-wide HTTP->HTTPS
+  #    redirect, otherwise the host-specific route also answers on the HTTP listener and the
+  #    redirect never applies.
+  sectionName: ""
+  # -- Custom parentRefs (optional; if set, gatewayName, gatewayNamespace and sectionName are
+  #    ignored). Each entry takes name, namespace and sectionName.
   # parentRefs: []
   # -- Additional annotations for HTTPRoute
   annotations: {}
