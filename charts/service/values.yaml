@@ -186,9 +186,18 @@ gateway:
   backendPolicy:
     enabled: false
     # -- Name of a Cloud Armor security policy. Required when backendPolicy.enabled
-    #    is true UNLESS iap.enabled is true OR connectionDraining.drainingTimeoutSec
-    #    is set (IAP-only or draining-only policies need no securityPolicy).
+    #    is true UNLESS iap.enabled is true, connectionDraining.drainingTimeoutSec
+    #    is set, OR maxRatePerEndpoint is set (IAP-only, draining-only or
+    #    capacity-only policies need no securityPolicy).
     securityPolicy: ""
+    # -- (int) Requests per second one pod (endpoint) is sized to serve, rendered as
+    #    spec.default.maxRatePerEndpoint. The load balancer uses it as the backend's
+    #    capacity, and it is what the GKE traffic-based autoscaling metric
+    #    autoscaling.googleapis.com|gclb-capacity-fullness is measured against
+    #    (see autoscaling.extraMetrics). Single-cluster Gateway classes only; the
+    #    Service must not be type LoadBalancer. Leave null to render nothing.
+    #    https://cloud.google.com/kubernetes-engine/docs/how-to/horizontal-pod-autoscaling
+    maxRatePerEndpoint: null
     # -- Connection draining for the Gateway backend Service. When drainingTimeoutSec
     #    is set, the load balancer keeps existing connections open for up to this many
     #    seconds after a backend is removed (rolling update, scale-down, termination),
@@ -260,6 +269,26 @@ gcpVolumeMounts:
 
 autoscaling:
   enabled: false
+  # -- (list) Extra autoscaling/v2 metric entries, appended verbatim to the HPA's
+  #    spec.metrics after the CPU and memory entries (targetCPUUtilizationPercentage /
+  #    targetMemoryUtilizationPercentage). Lets the HPA scale on Object, Pods or External
+  #    metrics. With both percentage targets unset, these are the only metrics.
+  #    GKE traffic-based autoscaling (scale on load balancer requests per pod) pairs this
+  #    with gateway.backendPolicy.maxRatePerEndpoint; one HPA per Deployment and Service.
+  #    With stableBurst.enabled the HPA scales only the burst Deployment, while the
+  #    Service-level traffic metric counts all pods, so size the target with that in mind.
+  #    https://cloud.google.com/kubernetes-engine/docs/how-to/horizontal-pod-autoscaling
+  extraMetrics: []
+  # - type: Object
+  #   object:
+  #     describedObject:
+  #       kind: Service
+  #       name: my-service-service
+  #     metric:
+  #       name: "autoscaling.googleapis.com|gclb-capacity-fullness"
+  #     target:
+  #       type: AverageValue
+  #       averageValue: 70
 
 # KEDA (keda.sh) event-driven autoscaling, as an alternative to the HPA above.
 #

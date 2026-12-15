@@ -7,7 +7,7 @@ description: |
 
   - **HTTPRoute** (gateway.networking.k8s.io/v1) – routes traffic from a Gateway to this service (hostnames and paths from gateway.hosts).
   - **HealthCheckPolicy** (networking.gke.io/v1) – GKE health check policy for the service when gateway.healthCheck.enabled is true (TCP or HTTP).
-  - **GCPBackendPolicy** (networking.gke.io/v1) – configures the Gateway backend Service when gateway.backendPolicy.enabled is true: binds a Cloud Armor security policy, optional IAP, and optional connection draining (gateway.backendPolicy.connectionDraining.drainingTimeoutSec) so in-flight requests finish before a backend is removed.
+  - **GCPBackendPolicy** (networking.gke.io/v1) – configures the Gateway backend Service when gateway.backendPolicy.enabled is true: binds a Cloud Armor security policy, optional IAP, optional connection draining (gateway.backendPolicy.connectionDraining.drainingTimeoutSec) so in-flight requests finish before a backend is removed, and optional per-pod capacity (gateway.backendPolicy.maxRatePerEndpoint) for GKE traffic-based autoscaling.
 
   Ingress resources are unchanged; you can use Ingress only, Gateway only, or both.
 
@@ -19,6 +19,10 @@ description: |
   Each run writes one JSON log line (cron, schedule, trigger, method, url, http_code, http_class, result, duration_ms, curl_exit, level).
   cronRunner.nodeSelectorLabels, cronRunner.nodeTolerations and cronRunner.priorityClassName place the runner pod apart from the service's pods (for example on on-demand nodes).
 
+  autoscaling.extraMetrics appends extra autoscaling/v2 metric entries (for example the Object metric
+  autoscaling.googleapis.com|gclb-capacity-fullness on the Service) to the HPA after the CPU and memory targets,
+  so the HPA can scale on load balancer traffic, alone or together with CPU and memory.
+
   When networkPolicy.enabled and networkPolicy.internetOnly.enabled are true, the chart creates an egress-only
   NetworkPolicy that allows DNS and public internet traffic while excluding common private/internal CIDRs.
   NetworkPolicy works by IP/CIDR, so add the actual cluster Pod, Service, and internal VPC CIDRs to
@@ -28,7 +32,7 @@ type: application
 # This is the chart version. This version number should be incremented each time you make changes
 # to the chart and its templates, including the app version.
 # Versions are expected to follow Semantic Versioning (https://semver.org/)
-version: 0.6.8
+version: 0.6.9
 
 home: https://github.com/Breadfast/helm-chart
 sources:

@@ -1,0 +1,86 @@
+suite: GKE traffic-based autoscaling
+set:
+  fullnameOverride: svc
+  image: {repository: nginx, tag: stable}
+  gateway:
+    enabled: true
+    gatewayName: gw
+    hosts: [{host: a.example.com, paths: [{path: /}]}]
+tests:
+  - it: maxRatePerEndpoint alone renders a capacity-only policy without securityPolicy
+    template: gcp-backend-policy.yaml
+    set:
+      gateway.backendPolicy: {enabled: true, maxRatePerEndpoint: 2}
+    asserts:
+      - equal: {path: spec.default.maxRatePerEndpoint, value: 2}
+      - notExists: {path: spec.default.securityPolicy}
+
+  - it: securityPolicy is still required when no exempting field is set
+    template: gcp-backend-policy.yaml
+    set:
+      gateway.backendPolicy: {enabled: true}
+    asserts:
+      - failedTemplate:
+          errorPattern: "securityPolicy is required"
+
+  - it: maxRatePerEndpoint is omitted by default
+    template: gcp-backend-policy.yaml
+    set:
+      gateway.backendPolicy: {enabled: true, securityPolicy: armor}
+    asserts:
+      - notExists: {path: spec.default.maxRatePerEndpoint}
+      - equal: {path: spec.default.securityPolicy, value: armor}
+
+  - it: extraMetrics alone are the HPA's only metrics
+    template: hpa.yaml
+    set:
+      autoscaling:
+        enabled: true
+        minReplicas: 6
+        maxReplicas: 20
+        extraMetrics:
+          - type: Object
+            object:
+              describedObject: {kind: Service, name: svc-service}
+              metric: {name: "autoscaling.googleapis.com|gclb-capacity-fullness"}
+              target: {type: AverageValue, averageValue: 70}
+    asserts:
+      - lengthEqual: {path: spec.metrics, count: 1}
+      - equal: {path: 'spec.metrics[0].type', value: Object}
+      - equal: {path: 'spec.metrics[0].object.metric.name', value: "autoscaling.googleapis.com|gclb-capacity-fullness"}
+
+  - it: extraMetrics are appended after the CPU target
+    template: hpa.yaml
+    set:
+      autoscaling:
+        enabled: true
+        minReplicas: 6
+        maxReplicas: 20
+        targetCPUUtilizationPercentage: 70
+        extraMetrics:
+          - {type: Object, object: {describedObject: {kind: Service, name: svc-service}, metric: {name: "autoscaling.googleapis.com|gclb-capacity-fullness"}, target: {type: AverageValue, averageValue: 70}}}
+    asserts:
+      - lengthEqual: {path: spec.metrics, count: 2}
+      - equal: {path: 'spec.metrics[0].resource.name', value: cpu}
+      - equal: {path: 'spec.metrics[1].type', value: Object}
+
+  - it: metrics is omitted, not empty, when no target is set
+    template: hpa.yaml
+    set:
+      autoscaling: {enabled: true, minReplicas: 1, maxReplicas: 3}
+    asserts:
+      - notExists: {path: spec.metrics}
+
+  - it: extraMetrics apply to the burst HPA with stableBurst
+    template: hpa.yaml
+    set:
+      stableBurst: {enabled: true, priorityClassName: prod-baseline}
+      autoscaling:
+        enabled: true
+        minReplicas: 6
+        maxReplicas: 20
+        extraMetrics:
+          - {type: Object, object: {describedObject: {kind: Service, name: svc-service}, metric: {name: "autoscaling.googleapis.com|gclb-capacity-fullness"}, target: {type: AverageValue, averageValue: 70}}}
+    asserts:
+      - equal: {path: spec.scaleTargetRef.name, value: svc-burst}
+      - lengthEqual: {path: spec.metrics, count: 1}
