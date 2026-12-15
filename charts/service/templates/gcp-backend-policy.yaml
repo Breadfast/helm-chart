@@ -5,7 +5,8 @@
 {{- $iapEnabled := and $bp.iap $bp.iap.enabled -}}
 {{- $draining := $bp.connectionDraining | default dict -}}
 {{- $drainingSet := hasKey $draining "drainingTimeoutSec" -}}
-{{- $needSecurityPolicy := not (or $iapEnabled $drainingSet) -}}
+{{- $maxRateSet := not (kindIs "invalid" $bp.maxRatePerEndpoint) -}}
+{{- $needSecurityPolicy := not (or $iapEnabled $drainingSet $maxRateSet) -}}
 apiVersion: networking.gke.io/v1
 kind: GCPBackendPolicy
 metadata:
@@ -19,7 +20,7 @@ spec:
     timeoutSec: {{ $bp.timeoutSec }}
     {{- end }}
     {{- if $needSecurityPolicy }}
-    securityPolicy: {{ required "gateway.backendPolicy.securityPolicy is required when gateway.backendPolicy.enabled is true unless iap.enabled or connectionDraining.drainingTimeoutSec is set" $bp.securityPolicy | quote }}
+    securityPolicy: {{ required "gateway.backendPolicy.securityPolicy is required when gateway.backendPolicy.enabled is true unless iap.enabled, connectionDraining.drainingTimeoutSec or maxRatePerEndpoint is set" $bp.securityPolicy | quote }}
     {{- else }}
     {{- with $bp.securityPolicy }}
     securityPolicy: {{ . | quote }}
@@ -32,6 +33,9 @@ spec:
     {{- if $drainingSet }}
     connectionDraining:
       drainingTimeoutSec: {{ $draining.drainingTimeoutSec }}
+    {{- end }}
+    {{- if $maxRateSet }}
+    maxRatePerEndpoint: {{ $bp.maxRatePerEndpoint }}
     {{- end }}
     {{- with $bp.logging }}
     logging:

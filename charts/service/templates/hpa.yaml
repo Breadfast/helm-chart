@@ -22,6 +22,8 @@ spec:
   minReplicas: {{ .Values.autoscaling.minReplicas }}
   maxReplicas: {{ .Values.autoscaling.maxReplicas }}
   {{- end }}
+  {{- $extraMetrics := .Values.autoscaling.extraMetrics | default list }}
+  {{- if or .Values.autoscaling.targetMemoryUtilizationPercentage .Values.autoscaling.targetCPUUtilizationPercentage $extraMetrics }}
   metrics:
     {{- if .Values.autoscaling.targetMemoryUtilizationPercentage }}
     - type: Resource
@@ -39,6 +41,10 @@ spec:
           type: Utilization
           averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }}
     {{- end }}
+    {{- with $extraMetrics }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
   behavior:
     {{- include "service.autoscalingBehavior" (dict "scaledownStabilization" .Values.autoscaling.scaledownStabilization "podsIncrease" .Values.autoscaling.podsIncrease) | nindent 4 }}
 

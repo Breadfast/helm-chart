@@ -1,6 +1,6 @@
 # service
 
-![Version: 0.6.7](https://img.shields.io/badge/Version-0.6.7-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
+![Version: 0.6.9](https://img.shields.io/badge/Version-0.6.9-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square)
 
 A Helm chart for Kubernetes.
 
@@ -8,7 +8,7 @@ When gateway.enabled is true, the chart creates **Gateway API** resources separa
 
 - **HTTPRoute** (gateway.networking.k8s.io/v1) – routes traffic from a Gateway to this service (hostnames and paths from gateway.hosts).
 - **HealthCheckPolicy** (networking.gke.io/v1) – GKE health check policy for the service when gateway.healthCheck.enabled is true (TCP or HTTP).
-- **GCPBackendPolicy** (networking.gke.io/v1) – configures the Gateway backend Service when gateway.backendPolicy.enabled is true: binds a Cloud Armor security policy, optional IAP, and optional connection draining (gateway.backendPolicy.connectionDraining.drainingTimeoutSec) so in-flight requests finish before a backend is removed.
+- **GCPBackendPolicy** (networking.gke.io/v1) – configures the Gateway backend Service when gateway.backendPolicy.enabled is true: binds a Cloud Armor security policy, optional IAP, optional connection draining (gateway.backendPolicy.connectionDraining.drainingTimeoutSec) so in-flight requests finish before a backend is removed, and optional per-pod capacity (gateway.backendPolicy.maxRatePerEndpoint) for GKE traffic-based autoscaling.
 
 Ingress resources are unchanged; you can use Ingress only, Gateway only, or both.
 
@@ -19,6 +19,10 @@ To run one cron now: `kubectl exec deploy/<release>-cron-runner -c cron-runner -
 (`--list` shows names; `--force` also runs a disabled cron). A per-cron lock stops a manual run overlapping a scheduled one.
 Each run writes one JSON log line (cron, schedule, trigger, method, url, http_code, http_class, result, duration_ms, curl_exit, level).
 cronRunner.nodeSelectorLabels, cronRunner.nodeTolerations and cronRunner.priorityClassName place the runner pod apart from the service's pods (for example on on-demand nodes).
+
+autoscaling.extraMetrics appends extra autoscaling/v2 metric entries (for example the Object metric
+autoscaling.googleapis.com|gclb-capacity-fullness on the Service) to the HPA after the CPU and memory targets,
+so the HPA can scale on load balancer traffic, alone or together with CPU and memory.
 
 When networkPolicy.enabled and networkPolicy.internetOnly.enabled are true, the chart creates an egress-only
 NetworkPolicy that allows DNS and public internet traffic while excluding common private/internal CIDRs.
@@ -52,6 +56,7 @@ networkPolicy.internetOnly.ipBlock.except when they are outside the defaults.
 | argorollouts.steps[3].pause | object | `{}` |  |
 | argorollouts.trafficRouting | string | `"nginx"` | Canary traffic router. "nginx" (default, legacy) keeps the historical    trafficRouting.nginx.stableIngress behavior. "gatewayAPI" switches the Rollout to the    argoproj-labs/gatewayAPI plugin, which weights the stable vs canary backendRefs on this    service's Gateway API HTTPRoute(s) so setWeight shifts REAL traffic. "gatewayAPI" requires    gateway.enabled=true (or ingress.type=gateway) AND the plugin installed in the controller. |
 | autoscaling.enabled | bool | `false` |  |
+| autoscaling.extraMetrics | list | `[]` | Extra autoscaling/v2 metric entries, appended verbatim to the HPA's    spec.metrics after the CPU and memory entries (targetCPUUtilizationPercentage /    targetMemoryUtilizationPercentage). Lets the HPA scale on Object, Pods or External    metrics. With both percentage targets unset, these are the only metrics.    GKE traffic-based autoscaling (scale on load balancer requests per pod) pairs this    with gateway.backendPolicy.maxRatePerEndpoint; one HPA per Deployment and Service.    With stableBurst.enabled the HPA scales only the burst Deployment, while the    Service-level traffic metric counts all pods, so size the target with that in mind.    https://cloud.google.com/kubernetes-engine/docs/how-to/horizontal-pod-autoscaling |
 | containerEnv | map | `[]` | Environment variable map |
 | cronJob.create | bool | `false` | If true, creates CronJob resources from `cronJob.crons` |
 | cronJob.crons | list | `[]` | CronJob definitions. Each entry supports `name`, `schedule`, optional `suspend`, optional `concurrencyPolicy`, optional `useDeploymentImage`, `restartPolicy`, `serviceAccount`, `annotations`, and `containers`. When `useDeploymentImage` is true, every container uses the main Deployment's image repository and tag. |
@@ -75,11 +80,12 @@ networkPolicy.internetOnly.ipBlock.except when they are outside the defaults.
 | extraService.targetPort | int | `9113` |  |
 | extraService.type | string | `"ClusterIP"` |  |
 | fullnameOverride | string | `""` |  |
-| gateway | bool | `{"annotations":{},"backendPolicy":{"connectionDraining":{},"enabled":false,"securityPolicy":""},"enabled":false,"gatewayName":"","gatewayNamespace":"gateway-infra","healthCheck":{"checkIntervalSec":30,"enabled":false,"healthyThreshold":1,"port":80,"timeoutSec":10,"type":"TCP","unhealthyThreshold":5},"hosts":[],"sectionName":""}` | If true, creates Gateway API resources (HTTPRoute + optional HealthCheckPolicy) separately from Ingress. Ingress can remain enabled for traditional Ingress; gateway resources are independent. |
+| gateway | bool | `{"annotations":{},"backendPolicy":{"connectionDraining":{},"enabled":false,"maxRatePerEndpoint":null,"securityPolicy":""},"enabled":false,"gatewayName":"","gatewayNamespace":"gateway-infra","healthCheck":{"checkIntervalSec":30,"enabled":false,"healthyThreshold":1,"port":80,"timeoutSec":10,"type":"TCP","unhealthyThreshold":5},"hosts":[],"sectionName":""}` | If true, creates Gateway API resources (HTTPRoute + optional HealthCheckPolicy) separately from Ingress. Ingress can remain enabled for traditional Ingress; gateway resources are independent. |
 | gateway.annotations | object | `{}` | Additional annotations for HTTPRoute |
-| gateway.backendPolicy | object | `{"connectionDraining":{},"enabled":false,"securityPolicy":""}` | GKE GCPBackendPolicy (networking.gke.io/v1). When enabled, binds a Cloud Armor    security policy to the backend Service used by the Gateway (e.g. for edge IP    blocking / rate limiting). The referenced securityPolicy must already exist in    the same GCP project before this resource is applied. |
+| gateway.backendPolicy | object | `{"connectionDraining":{},"enabled":false,"maxRatePerEndpoint":null,"securityPolicy":""}` | GKE GCPBackendPolicy (networking.gke.io/v1). When enabled, binds a Cloud Armor    security policy to the backend Service used by the Gateway (e.g. for edge IP    blocking / rate limiting). The referenced securityPolicy must already exist in    the same GCP project before this resource is applied. |
 | gateway.backendPolicy.connectionDraining | object | `{}` | Connection draining for the Gateway backend Service. When drainingTimeoutSec    is set, the load balancer keeps existing connections open for up to this many    seconds after a backend is removed (rolling update, scale-down, termination),    letting in-flight requests finish before the connection is dropped. Leave empty    to disable (default); nothing is rendered unless drainingTimeoutSec is set.    Valid range 0-3600 seconds.    https://cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources#configure_draining_timeout |
-| gateway.backendPolicy.securityPolicy | string | `""` | Name of a Cloud Armor security policy. Required when backendPolicy.enabled    is true UNLESS iap.enabled is true OR connectionDraining.drainingTimeoutSec    is set (IAP-only or draining-only policies need no securityPolicy). |
+| gateway.backendPolicy.maxRatePerEndpoint | int | `nil` | Requests per second one pod (endpoint) is sized to serve, rendered as    spec.default.maxRatePerEndpoint. The load balancer uses it as the backend's    capacity, and it is what the GKE traffic-based autoscaling metric    autoscaling.googleapis.com|gclb-capacity-fullness is measured against    (see autoscaling.extraMetrics). Single-cluster Gateway classes only; the    Service must not be type LoadBalancer. Leave null to render nothing.    https://cloud.google.com/kubernetes-engine/docs/how-to/horizontal-pod-autoscaling |
+| gateway.backendPolicy.securityPolicy | string | `""` | Name of a Cloud Armor security policy. Required when backendPolicy.enabled    is true UNLESS iap.enabled is true, connectionDraining.drainingTimeoutSec    is set, OR maxRatePerEndpoint is set (IAP-only, draining-only or    capacity-only policies need no securityPolicy). |
 | gateway.gatewayName | string | `""` | Gateway name for HTTPRoute parentRefs (e.g. breadfast-gateway) |
 | gateway.gatewayNamespace | string | `"gateway-infra"` | Gateway namespace for parentRefs (e.g. gateway-infra) |
 | gateway.healthCheck | object | `{"checkIntervalSec":30,"enabled":false,"healthyThreshold":1,"port":80,"timeoutSec":10,"type":"TCP","unhealthyThreshold":5}` | GKE HealthCheckPolicy (networking.gke.io/v1). When enabled, creates a HealthCheckPolicy targeting the service. |
